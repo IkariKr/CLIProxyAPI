@@ -1,6 +1,8 @@
 package executor
 
 import (
+	"bytes"
+	"mime/multipart"
 	"testing"
 
 	cliproxyauth "github.com/router-for-me/CLIProxyAPI/v7/sdk/cliproxy/auth"
@@ -114,5 +116,78 @@ func TestEnsureImageGenerationTool_FreeCodexAuthDoesNotInjectTool(t *testing.T) 
 	}
 	if gjson.GetBytes(result, "tools").Exists() {
 		t.Fatalf("expected no tools for free codex auth, got %s", gjson.GetBytes(result, "tools").Raw)
+	}
+}
+
+func TestCodexPrepareOpenAIImageGenerationJSONPreservesN(t *testing.T) {
+	prepared, err := codexPrepareOpenAIImageGenerationJSON(
+		[]byte(`{"model":"gpt-image-2","prompt":"draw two cats","size":"1024x1024","n":2}`),
+		"",
+	)
+	if err != nil {
+		t.Fatalf("codexPrepareOpenAIImageGenerationJSON error: %v", err)
+	}
+
+	if got := gjson.GetBytes(prepared.Body, "tools.0.action").String(); got != "generate" {
+		t.Fatalf("tools.0.action = %q, want generate; body=%s", got, string(prepared.Body))
+	}
+	if got := gjson.GetBytes(prepared.Body, "tools.0.n").Int(); got != 2 {
+		t.Fatalf("tools.0.n = %d, want 2; body=%s", got, string(prepared.Body))
+	}
+}
+
+func TestCodexPrepareOpenAIImageEditJSONPreservesN(t *testing.T) {
+	prepared, err := codexPrepareOpenAIImageEditJSON(
+		[]byte(`{"model":"gpt-image-2","prompt":"edit twice","images":[{"image_url":"data:image/png;base64,AA=="}],"n":2}`),
+		"",
+	)
+	if err != nil {
+		t.Fatalf("codexPrepareOpenAIImageEditJSON error: %v", err)
+	}
+
+	if got := gjson.GetBytes(prepared.Body, "tools.0.action").String(); got != "edit" {
+		t.Fatalf("tools.0.action = %q, want edit; body=%s", got, string(prepared.Body))
+	}
+	if got := gjson.GetBytes(prepared.Body, "tools.0.n").Int(); got != 2 {
+		t.Fatalf("tools.0.n = %d, want 2; body=%s", got, string(prepared.Body))
+	}
+}
+
+func TestCodexPrepareOpenAIImageEditMultipartPreservesN(t *testing.T) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	if err := writer.WriteField("model", "gpt-image-2"); err != nil {
+		t.Fatalf("write model field: %v", err)
+	}
+	if err := writer.WriteField("prompt", "edit two variants"); err != nil {
+		t.Fatalf("write prompt field: %v", err)
+	}
+	if err := writer.WriteField("n", "2"); err != nil {
+		t.Fatalf("write n field: %v", err)
+	}
+	part, err := writer.CreateFormFile("image", "ref.png")
+	if err != nil {
+		t.Fatalf("create image field: %v", err)
+	}
+	if _, err := part.Write([]byte("png-data")); err != nil {
+		t.Fatalf("write image field: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+
+	prepared, err := codexPrepareOpenAIImageEditMultipart(body.Bytes(), "", writer.FormDataContentType())
+	if err != nil {
+		t.Fatalf("codexPrepareOpenAIImageEditMultipart error: %v", err)
+	}
+
+	if got := gjson.GetBytes(prepared.Body, "tools.0.action").String(); got != "edit" {
+		t.Fatalf("tools.0.action = %q, want edit; body=%s", got, string(prepared.Body))
+	}
+	if got := gjson.GetBytes(prepared.Body, "tools.0.n").Int(); got != 2 {
+		t.Fatalf("tools.0.n = %d, want 2; body=%s", got, string(prepared.Body))
+	}
+	if got := gjson.GetBytes(prepared.Body, "input.0.content.1.type").String(); got != "input_image" {
+		t.Fatalf("input image part type = %q, want input_image; body=%s", got, string(prepared.Body))
 	}
 }

@@ -339,7 +339,7 @@ func codexPrepareOpenAIImageGenerationJSON(rawJSON []byte, routeModel string) (c
 		return codexOpenAIImagePreparedRequest{}, fmt.Errorf("invalid OpenAI image generation request JSON")
 	}
 	prompt := strings.TrimSpace(gjson.GetBytes(rawJSON, "prompt").String())
-	tool := codexBuildOpenAIImageTool(rawJSON, routeModel, "generate", []string{"size", "quality", "background", "output_format", "moderation"}, []string{"output_compression", "partial_images"})
+	tool := codexBuildOpenAIImageTool(rawJSON, routeModel, "generate", []string{"size", "quality", "background", "output_format", "moderation"}, []string{"n", "output_compression", "partial_images"})
 	body := codexBuildImagesResponsesRequest(prompt, nil, tool)
 	return codexOpenAIImagePreparedRequest{
 		Body:           body,
@@ -362,7 +362,7 @@ func codexPrepareOpenAIImageEditJSON(rawJSON []byte, routeModel string) (codexOp
 			}
 		}
 	}
-	tool := codexBuildOpenAIImageTool(rawJSON, routeModel, "edit", []string{"size", "quality", "background", "output_format", "input_fidelity", "moderation"}, []string{"output_compression", "partial_images"})
+	tool := codexBuildOpenAIImageTool(rawJSON, routeModel, "edit", []string{"size", "quality", "background", "output_format", "input_fidelity", "moderation"}, []string{"n", "output_compression", "partial_images"})
 	if mask := strings.TrimSpace(gjson.GetBytes(rawJSON, "mask.image_url").String()); mask != "" {
 		tool, _ = sjson.SetBytes(tool, "input_image_mask.image_url", mask)
 	}
@@ -403,7 +403,7 @@ func codexPrepareOpenAIImageEditMultipart(rawBody []byte, routeModel string, con
 			tool, _ = sjson.SetBytes(tool, field, value)
 		}
 	}
-	for _, field := range []string{"output_compression", "partial_images"} {
+	for _, field := range []string{"n", "output_compression", "partial_images"} {
 		if value := strings.TrimSpace(codexFormValue(form, field)); value != "" {
 			if parsed, errParse := strconv.ParseInt(value, 10, 64); errParse == nil {
 				tool, _ = sjson.SetBytes(tool, field, parsed)
